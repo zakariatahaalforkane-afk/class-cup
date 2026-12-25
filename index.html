@@ -1,0 +1,373 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="apple-mobile-web-app-title" content="Class Cup">
+<title>Class Cup Scoreboard</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏆</text></svg>">
+<style>
+:root{--ink:#1d2251;--blue:#2457d6;--sun:#ffc928;--red:#e5383b;--green:#15945a;--card:#fff}
+*{box-sizing:border-box}
+body{margin:0;font-family:"Trebuchet MS","Segoe UI",system-ui,sans-serif;color:var(--ink);background:linear-gradient(170deg,#5b4bd6,#2f86e8 45%,#35c9b6);min-height:100vh}
+#deco{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:0}
+#deco span{position:absolute;bottom:-60px;opacity:.55;animation:rise linear infinite}
+@keyframes rise{to{transform:translateY(-115vh) rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){#deco,.confetti{display:none}}
+main,header{position:relative;z-index:1;max-width:1100px;margin:auto;padding:0 12px}
+header{padding-top:14px;color:#fff;text-align:center}
+h1{margin:0;font-size:2rem;text-shadow:0 3px 0 rgba(0,0,0,.22)}
+#status{font-size:.85rem;margin:4px 0 8px}
+.row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.center{justify-content:center}
+button,select,input,.btn{font:inherit;border-radius:12px;border:2px solid transparent;padding:8px 12px;min-height:42px}
+button,.btn{cursor:pointer;background:#fff;color:var(--ink);font-weight:700;box-shadow:0 3px 0 rgba(0,0,0,.18);text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:4px}
+button:active{transform:translateY(2px);box-shadow:none}
+button.on{background:var(--sun)}
+input,select{border-color:#d6daf0;background:#fff;color:var(--ink);min-width:0}
+.panel{background:var(--card);border-radius:20px;padding:14px;margin:12px 0;box-shadow:0 8px 24px rgba(10,10,60,.22)}
+.teams{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));margin:12px 0}
+.team{background:#fff;border-radius:22px;overflow:hidden;box-shadow:0 8px 24px rgba(10,10,60,.25)}
+.head{padding:10px 12px;background:var(--c);color:#fff;display:flex;gap:8px;align-items:center}
+.head .ico{font-size:2rem}
+.head input{flex:1;background:rgba(255,255,255,.2);color:#fff;border-color:transparent;font-weight:800;font-size:1.15rem}
+.score{font-size:4rem;font-weight:900;text-align:center;line-height:1.1;margin-top:8px}
+.sub{text-align:center;font-size:.85rem;color:#666b8f}
+.pts{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;padding:10px 12px}
+.pts button{padding:6px 2px}
+.plus{background:#d8f7e7}.minus{background:#ffe0e1}
+.students{list-style:none;margin:0;padding:0 12px}
+.students li{border-top:1px solid #eceefa;padding:8px 0}
+.students .name{flex:1;text-align:left;box-shadow:none;justify-content:flex-start;padding:4px;background:none}
+.students li.out .name{opacity:.55;text-decoration:line-through}
+.fc{display:inline-block;width:15px;height:21px;border-radius:3px;transform:rotate(8deg);box-shadow:0 1px 3px rgba(0,0,0,.4);vertical-align:middle;flex:none}
+.y{background:#ffd500}.r{background:var(--red)}
+.why{font-size:.85rem;color:#a11b1e;background:#fff0f0;border-radius:10px;padding:6px 8px;margin-top:4px;cursor:pointer}
+.add{display:flex;gap:6px;padding:10px 12px 14px}
+.add input{flex:1}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%}
+th,td{padding:6px;border-bottom:1px solid #eceefa;text-align:center;white-space:nowrap}
+th:first-child,td:first-child{position:sticky;left:0;background:#fff;text-align:left}
+td input{width:68px;text-align:center;padding:6px}
+td input:not(:placeholder-shown){background:#fff3c4;font-weight:800}
+td.win{background:#ffe8a3}
+dialog{border:0;border-radius:20px;padding:18px;width:min(440px,94vw);color:var(--ink)}
+dialog::backdrop{background:rgba(15,15,50,.6)}
+dialog label{display:block;margin:8px 0;font-weight:700}
+dialog label input[type=text],dialog label input[type=date],dialog label input[type=password],dialog label select{display:block;width:100%;font-weight:400}
+.chips label{display:inline-flex;gap:6px;align-items:center;border:2px solid #d6daf0;border-radius:12px;padding:8px 10px;margin:3px;font-weight:400}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 16px;border-radius:14px;z-index:9;display:none;max-width:90vw;text-align:center}
+.confetti{position:fixed;z-index:8;pointer-events:none;font-size:1.4rem;transition:transform .9s ease-out,opacity .9s}
+</style>
+</head>
+<body>
+<div id="deco" aria-hidden="true"></div>
+<header>
+  <h1>🏆 Class Cup 🎈</h1>
+  <div id="status" role="status"></div>
+  <nav class="row center" id="nav"></nav>
+</header>
+<main id="app"></main>
+<div id="toast" role="alert"></div>
+<dialog id="dlg"></dialog>
+
+<script>
+"use strict";
+const GRADES=["CP","CE1","CE2","CM1","CM2","6ème"];
+const MONTHS=["2027-01","2027-02","2027-03","2027-04","2027-05","2027-06","2027-07"];
+const MNAME={practice:"Practice","2027-01":"January","2027-02":"February","2027-03":"March","2027-04":"April","2027-05":"May","2027-06":"June","2027-07":"July"};
+const TEAMS=[["Foxes","🦊","#e8590c"],["Pandas","🐼","#343a40"],["Lions","🦁","#c98a00"],["Frogs","🐸","#2b8a3e"],["Octopus","🐙","#c2255c"],["Owls","🦉","#6741d9"],["Tigers","🐯","#d9480f"],["Dolphins","🐬","#1971c2"]];
+const REASONS=["Bubbles textbook","The story","Display book","Misbehaving","Homework","Other"];
+const FILE="scores.json";
+
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+const ymd=d=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+const today=()=>ymd(new Date());
+const addDays=(s,n)=>{const d=new Date(s+"T12:00:00");d.setDate(d.getDate()+n);return ymd(d)};
+const nice=s=>new Date(s+"T12:00:00").toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric"});
+function load(k,d){try{return JSON.parse(localStorage.getItem(k))||d}catch{return d}}
+function save(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{toast("This browser is not saving data. Turn off private mode.")}}
+
+/* ---------- data: a flat set of records; the newest edit of each record wins ---------- */
+let R=load("classcup.data",{});
+let cfg=load("classcup.cfg",null);
+const inSeason=()=>today()>=MONTHS[0]+"-01";
+const nowMonth=()=>{if(!inSeason())return "practice";const m=today().slice(0,7);return m>MONTHS[6]?MONTHS[6]:m};
+let ui={view:"board",grade:0,month:nowMonth()};
+
+function put(key,obj){R[key]={...obj,u:Math.max(Date.now(),(R[key]?.u||0)+1)};save("classcup.data",R)}
+function changed(){render();scheduleSync()}
+const all=prefix=>Object.entries(R).filter(([k,v])=>k.startsWith(prefix)&&!v.del).map(([k,v])=>({...v,key:k}));
+const count=g=>R["n:"+g]?.v||4;
+const tname=(g,t)=>R[`tn:${g}:${t}`]?.v||TEAMS[t][0];
+const auto=(g,t,m)=>all("p:").filter(p=>p.g===g&&p.t===t&&p.m===m).reduce((a,p)=>a+p.v,0);
+const final=(g,t,m)=>R[`f:${g}:${t}:${m}`]?.v??null;
+const score=(g,t,m)=>final(g,t,m)??auto(g,t,m);
+const season=(g,t)=>MONTHS.reduce((a,m)=>a+score(g,t,m),0);
+const studentsOf=(g,t)=>all("s:").filter(s=>s.g===g&&s.t===t).sort((a,b)=>a.name.localeCompare(b.name));
+const cardsOf=sid=>all("c:").filter(c=>c.s===sid).sort((a,b)=>b.start.localeCompare(a.start));
+const cardEnd=c=>addDays(c.start,c.weeks*7);
+const activeCard=sid=>cardsOf(sid).filter(c=>today()<cardEnd(c)).sort((a,b)=>cardEnd(b).localeCompare(cardEnd(a)))[0];
+
+/* ---------- screens ---------- */
+function render(){
+  const a=document.activeElement, keep=a?.dataset?.k?{k:a.dataset.k,v:a.value,s:a.selectionStart}:null;
+  $("#nav").innerHTML=[["board","⭐ Scoreboard"],["results","📅 Monthly results"],["setup","☁️ Sync & backup"]]
+    .map(([v,l])=>`<button data-act="view" data-v="${v}" class="${ui.view===v?"on":""}">${l}</button>`).join("")
+    +`<a class="btn" href="https://pimblip.com" target="_blank" rel="noopener">🎮 Play on PIMBLIP! ↗</a>`;
+  const grades=`<div class="row center" style="margin-top:12px">${GRADES.map((n,i)=>`<button data-act="grade" data-v="${i}" class="${ui.grade===i?"on":""}">${n}</button>`).join("")}</div>`;
+  $("#app").innerHTML=ui.view==="setup"?setupView():grades+(ui.view==="board"?boardView():resultsView());
+  if(keep){const el=document.querySelector(`[data-k="${keep.k}"]`);if(el){el.value=keep.v;el.focus();try{el.setSelectionRange(keep.s,keep.s)}catch{}}}
+}
+
+function boardView(){
+  const g=ui.grade,n=count(g),m=ui.month;
+  const months=(inSeason()?[]:["practice"]).concat(MONTHS);
+  const scores=[...Array(n)].map((_,t)=>score(g,t,m)),best=Math.max(...scores);
+  const out=all("s:").filter(s=>s.g===g&&s.t<n&&activeCard(s.key.slice(2)));
+  const hidden=all("s:").filter(s=>s.g===g&&s.t>=n).length;
+  return `<div class="panel">
+    <div class="row">
+      <label>Teams <select data-change="count" data-k="count">${[2,3,4,5,6,7,8].map(i=>`<option ${i===n?"selected":""}>${i}</option>`).join("")}</select></label>
+      <label>Month <select data-change="month" data-k="month">${months.map(x=>`<option value="${x}" ${x===m?"selected":""}>${MNAME[x]}${x==="practice"?"":" 2027"}</option>`).join("")}</select></label>
+      <button data-act="undo">↩️ Undo last points</button>
+    </div>
+    ${m==="practice"?`<p>🧪 Practice mode: the season starts on 1 January 2027. These points do not count.</p>`:""}
+    ${out.length?`<p><span class="fc r"></span> <b>Not playing now:</b> ${out.map(s=>esc(s.name)).join(", ")}</p>`:""}
+    ${hidden?`<p>${hidden} student(s) are in hidden teams. Raise the number of teams to see them.</p>`:""}
+  </div>
+  <div class="teams">${scores.map((sc,t)=>{
+    const [,ico,color]=TEAMS[t];
+    return `<section class="team" style="--c:${color}">
+      <div class="head"><span class="ico">${ico}</span><input aria-label="Team name" data-k="tn${g}-${t}" data-change="tname" data-t="${t}" value="${esc(tname(g,t))}" maxlength="30">${best>0&&sc===best?'<span class="ico" title="Leader">👑</span>':""}</div>
+      <div class="score">${sc}</div>
+      <div class="sub">${MNAME[m]}${final(g,t,m)!==null?" · final saved 🔒":""} · season total ${season(g,t)}</div>
+      <div class="pts">${[1,5,10].map(v=>`<button class="plus" data-act="pts" data-t="${t}" data-v="${v}">+${v}</button>`).join("")}<button class="minus" data-act="pts" data-t="${t}" data-v="-1">−1</button><button class="minus" data-act="pts" data-t="${t}" data-v="-5">−5</button></div>
+      <ul class="students">${studentsOf(g,t).map(studentRow).join("")}</ul>
+      <form class="add" data-t="${t}"><input data-k="add${g}-${t}" aria-label="New student name" placeholder="Student name" maxlength="50"><button>➕ Add</button></form>
+    </section>`}).join("")}
+  </div>`;
+}
+
+function studentRow(s){
+  const id=s.key.slice(2),c=activeCard(id);
+  return `<li class="${c?"out":""}"><div class="row" style="flex-wrap:nowrap">
+    <button class="name" data-act="student" data-id="${id}">${esc(s.name)}</button>
+    ${c?`<span class="fc r" title="Red card"></span>`
+      :s.yellow?`<span class="fc y" title="Yellow card: warning"></span><button data-act="red" data-id="${id}"><span class="fc r"></span> Red</button>`
+      :`<button data-act="yellow" data-id="${id}" aria-label="Give yellow card to ${esc(s.name)}"><span class="fc y"></span> Warn</button>`}
+    </div>
+    ${c?`<div class="why" data-act="student" data-id="${id}">${c.weeks} week${c.weeks>1?"s":""} · ${c.start>today()?"from "+nice(c.start)+", ":""}back on ${nice(cardEnd(c))}<br><b>Reason:</b> ${esc(c.reasons.join(", "))}${c.note?" — "+esc(c.note):""}</div>`:""}
+  </li>`;
+}
+
+function resultsView(){
+  const g=ui.grade,n=count(g);
+  const best=m=>Math.max(...[...Array(n)].map((_,t)=>score(g,t,m)));
+  return `<div class="panel"><h2>${GRADES[g]} — monthly scores 2027</h2>
+  <p>Grey numbers are added up automatically. To set a final score, type it in the box (yellow = final). Erase it to go back to automatic.</p>
+  <div class="scroll"><table><thead><tr><th>Team</th>${MONTHS.map(m=>`<th>${MNAME[m].slice(0,3)}</th>`).join("")}<th>Total</th></tr></thead><tbody>
+  ${[...Array(n)].map((_,t)=>`<tr><td>${TEAMS[t][1]} ${esc(tname(g,t))}</td>${MONTHS.map(m=>{
+      const f=final(g,t,m),sc=score(g,t,m);
+      return `<td class="${sc>0&&sc===best(m)?"win":""}"><input type="number" inputmode="numeric" data-k="f${t}-${m}" data-change="final" data-t="${t}" data-m="${m}" aria-label="${esc(tname(g,t))} ${MNAME[m]}" value="${f??""}" placeholder="${auto(g,t,m)}"></td>`}).join("")}<td><b>${season(g,t)}</b></td></tr>`).join("")}
+  </tbody></table></div>
+  <div class="row" style="margin-top:12px">
+    <select id="lockMonth" data-k="lock" aria-label="Month to save">${MONTHS.map(m=>`<option value="${m}" ${m===(inSeason()?nowMonth():MONTHS[0])?"selected":""}>${MNAME[m]}</option>`).join("")}</select>
+    <button data-act="lock">🔒 Save this month as final</button>
+    <button data-act="csv">⬇️ Download all results (Excel)</button>
+  </div></div>`;
+}
+
+function setupView(){
+  return `<div class="panel"><h2>☁️ Sync between your devices</h2>
+  <p>Your scores and names are stored in your own <b>private</b> GitHub repository. Enter the same three things on each device.</p>
+  <form id="connect">
+    <label>GitHub username <input name="owner" required autocapitalize="off" autocomplete="username" value="${esc(cfg?.owner)}" data-k="owner"></label><br>
+    <label>Private data repository <input name="repo" required autocapitalize="off" value="${esc(cfg?.repo||"class-cup-data")}" data-k="repo"></label><br>
+    <label>Access token <input name="token" type="password" required value="${esc(cfg?.token)}" data-k="token"></label><br>
+    <div class="row"><button class="on">${cfg?"Reconnect":"Connect"}</button>${cfg?`<button type="button" data-act="syncnow">🔄 Sync now</button><button type="button" data-act="disconnect">Disconnect this device</button>`:""}</div>
+  </form>
+  <p>Only connect on your own devices: the token is remembered in this browser.</p></div>
+  <div class="panel"><h2>💾 Backup</h2><div class="row">
+    <button data-act="backup">Download a backup</button>
+    <label class="btn">Restore a backup<input type="file" accept=".json" data-change="restore" hidden></label></div></div>`;
+}
+
+/* ---------- dialogs ---------- */
+const dlg=$("#dlg");
+function openDlg(html){dlg.innerHTML=html;dlg.showModal()}
+function redDialog(id){
+  const s=R["s:"+id];
+  openDlg(`<h2><span class="fc r"></span> Red card: ${esc(s.name)}</h2>
+  <form id="redForm" data-id="${id}">
+    <label>Cannot play for <select name="weeks"><option value="1">1 week</option><option value="2">2 weeks</option><option value="3">3 weeks</option></select></label>
+    <label>Starting <input type="date" name="start" value="${today()}" required></label>
+    <b>Reason</b><div class="chips">${REASONS.map(r=>`<label><input type="checkbox" name="reason" value="${r}">${r}</label>`).join("")}</div>
+    <label>Note (optional) <input type="text" name="note" maxlength="120"></label>
+    <div class="row"><button class="on">Give red card</button><button type="button" data-act="close">Cancel</button></div>
+  </form>`);
+}
+function studentDialog(id){
+  const s=R["s:"+id],cards=cardsOf(id);
+  openDlg(`<h2>${esc(s.name)}</h2>
+  <form id="stuForm" data-id="${id}">
+    <label>Name <input type="text" name="name" value="${esc(s.name)}" required maxlength="50"></label>
+    <label>Team <select name="team">${[...Array(count(s.g))].map((_,t)=>`<option value="${t}" ${t===s.t?"selected":""}>${esc(tname(s.g,t))}</option>`).join("")}</select></label>
+    <div class="row"><button class="on">Save</button><button type="button" data-act="close">Close</button></div>
+  </form>
+  ${s.yellow?`<p><span class="fc y"></span> Warning given ${nice(s.yellow)} <button data-act="unyellow" data-id="${id}">Remove</button></p>`:""}
+  <h3>Red card history</h3>
+  ${cards.length?cards.map(c=>`<p><span class="fc r"></span> ${nice(c.start)} · ${c.weeks} week(s) · ${esc(c.reasons.join(", "))}${c.note?" — "+esc(c.note):""} <button data-act="uncard" data-id="${c.key}">Remove</button></p>`).join(""):"<p>No red cards.</p>"}
+  <button class="minus" data-act="delstudent" data-id="${id}">🗑️ Delete student</button>`);
+}
+
+/* ---------- actions ---------- */
+let toastTimer;
+function toast(msg){const t=$("#toast");t.textContent=msg;t.style.display="block";clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.style.display="none",3500)}
+function confetti(x,y){
+  for(let i=0;i<12;i++){const e=document.createElement("span");e.className="confetti";e.textContent=["⭐","🎉","✨","🎈"][i%4];e.style.left=x+"px";e.style.top=y+"px";document.body.append(e);
+    requestAnimationFrame(()=>requestAnimationFrame(()=>{e.style.transform=`translate(${(Math.random()-.5)*220}px,${-40-Math.random()*160}px)`;e.style.opacity=0}));setTimeout(()=>e.remove(),1000)}
+}
+function download(name,text,type){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
+
+document.addEventListener("click",e=>{
+  const b=e.target.closest("[data-act]");if(!b)return;
+  const {act,v,id}=b.dataset,g=ui.grade,t=+b.dataset.t;
+  if(act==="view"){ui.view=v;render()}
+  else if(act==="grade"){ui.grade=+v;render()}
+  else if(act==="pts"){
+    const m=ui.month;
+    if(final(g,t,m)!==null)return toast(`${MNAME[m]} is saved as final. Erase it in Monthly results to change points.`);
+    let d=+v;if(d<0)d=Math.max(d,-Math.max(0,auto(g,t,m)));
+    if(!d)return toast("This team already has 0 points.");
+    put("p:"+uid(),{g,t,m,v:d,at:Date.now()});
+    if(d>0)confetti(e.clientX,e.clientY);changed();
+  }
+  else if(act==="undo"){
+    const last=all("p:").filter(p=>p.g===g&&p.m===ui.month&&final(g,p.t,p.m)===null).sort((a,b)=>b.at-a.at)[0];
+    if(!last)return toast("Nothing to undo.");
+    put(last.key,{...R[last.key],del:true});toast(`Removed ${last.v>0?"+":""}${last.v} from ${tname(g,last.t)}`);changed();
+  }
+  else if(act==="yellow"){put("s:"+id,{...R["s:"+id],yellow:today()});changed()}
+  else if(act==="unyellow"){put("s:"+id,{...R["s:"+id],yellow:null});dlg.close();changed()}
+  else if(act==="red")redDialog(id);
+  else if(act==="student")studentDialog(id);
+  else if(act==="close")dlg.close();
+  else if(act==="uncard"){
+    if(!confirm("Remove this red card?"))return;
+    const c=R[id];put(id,{...c,del:true});
+    if(c.hadYellow)put("s:"+c.s,{...R["s:"+c.s],yellow:c.hadYellow});
+    dlg.close();changed();
+  }
+  else if(act==="delstudent"){if(confirm("Delete this student?")){put("s:"+id,{...R["s:"+id],del:true});dlg.close();changed()}}
+  else if(act==="lock"){
+    const m=$("#lockMonth").value;
+    if(!confirm(`Save the ${MNAME[m]} scores of ${GRADES[g]} as final?`))return;
+    for(let i=0;i<count(g);i++)put(`f:${g}:${i}:${m}`,{v:score(g,i,m)});
+    toast(`${MNAME[m]} saved 🔒`);changed();
+  }
+  else if(act==="csv"){
+    const q=x=>`"${String(x).replace(/^[=+\-@](?=\D)/,"'$&").replace(/"/g,'""')}"`;
+    const rows=[["Grade","Team",...MONTHS.map(m=>MNAME[m]),"Total"]];
+    GRADES.forEach((n,gi)=>{for(let i=0;i<count(gi);i++)rows.push([n,tname(gi,i),...MONTHS.map(m=>score(gi,i,m)),season(gi,i)])});
+    download("class-cup-results.csv","\ufeff"+rows.map(r=>r.map(q).join(",")).join("\r\n"),"text/csv");
+  }
+  else if(act==="backup")download(`class-cup-backup-${today()}.json`,JSON.stringify({records:R}),"application/json");
+  else if(act==="syncnow")sync();
+  else if(act==="disconnect"){cfg=null;try{localStorage.removeItem("classcup.cfg")}catch{}setStatus();render()}
+});
+
+document.addEventListener("change",e=>{
+  const el=e.target,kind=el.dataset.change,g=ui.grade,t=+el.dataset.t;
+  if(kind==="count"){put("n:"+g,{v:+el.value});changed()}
+  else if(kind==="month"){ui.month=el.value;render()}
+  else if(kind==="tname"){put(`tn:${g}:${t}`,{v:el.value.trim()||TEAMS[t][0]});changed()}
+  else if(kind==="final"){
+    const n=el.value.trim()===""?null:Math.round(Number(el.value));
+    put(`f:${g}:${t}:${el.dataset.m}`,{v:n});setTimeout(changed,0);
+  }
+  else if(kind==="restore"&&el.files[0]){
+    el.files[0].text().then(x=>{const d=JSON.parse(x);if(!d.records)throw 0;merge(d.records);toast("Backup added ✅");changed()}).catch(()=>toast("That file is not a Class Cup backup."));
+  }
+});
+
+document.addEventListener("submit",e=>{
+  e.preventDefault();
+  const f=e.target,id=f.dataset.id,g=ui.grade;
+  if(f.classList.contains("add")){
+    const i=f.querySelector("input"),name=i.value.trim();if(!name)return;
+    i.value="";put("s:"+uid(),{g,t:+f.dataset.t,name,yellow:null});changed();
+  }else if(f.id==="redForm"){
+    const d=new FormData(f),reasons=d.getAll("reason");
+    if(!reasons.length)return toast("Choose at least one reason.");
+    put("c:"+uid(),{s:id,weeks:+d.get("weeks"),start:d.get("start"),reasons,note:d.get("note").trim(),hadYellow:R["s:"+id].yellow});
+    put("s:"+id,{...R["s:"+id],yellow:null});dlg.close();changed();
+  }else if(f.id==="stuForm"){
+    const d=new FormData(f);put("s:"+id,{...R["s:"+id],name:d.get("name").trim()||R["s:"+id].name,t:+d.get("team")});dlg.close();changed();
+  }else if(f.id==="connect")connect(new FormData(f));
+});
+
+/* ---------- GitHub sync ---------- */
+let syncing=false,again=false,timer;
+function setStatus(msg){$("#status").textContent=msg||(cfg?"☁️ Connected":"📱 Saved on this device only. Open Sync to connect.")}
+function gh(path,opts={},c=cfg){
+  return fetch(`https://api.github.com/repos/${encodeURIComponent(c.owner)}/${encodeURIComponent(c.repo)}${path}`,{...opts,cache:"no-store",headers:{Authorization:"Bearer "+c.token,Accept:"application/vnd.github+json",...opts.headers}});
+}
+const toB64=s=>{const b=new TextEncoder().encode(s);let o="";for(let i=0;i<b.length;i+=32768)o+=String.fromCharCode(...b.subarray(i,i+32768));return btoa(o)};
+const fromB64=s=>new TextDecoder().decode(Uint8Array.from(atob(s.replace(/\s/g,"")),c=>c.charCodeAt(0)));
+function merge(remote){let got=false;for(const [k,v] of Object.entries(remote))if(!R[k]||v.u>R[k].u){R[k]=v;got=true}if(got)save("classcup.data",R);return got}
+
+async function sync(){
+  if(!cfg)return setStatus();
+  if(syncing){again=true;return}
+  syncing=true;setStatus("🔄 Syncing…");
+  try{
+    let done=false;
+    for(let tries=0;tries<4&&!done;tries++){
+      const res=await gh("/contents/"+FILE);
+      let remote={},sha;
+      if(res.ok){
+        const j=await res.json();sha=j.sha;
+        const text=j.content?fromB64(j.content):await (await gh("/contents/"+FILE,{headers:{Accept:"application/vnd.github.raw+json"}})).text();
+        remote=JSON.parse(text).records||{};
+      }else if(res.status!==404)throw res.status;
+      if(!cfg)return;
+      if(merge(remote)&&!dlg.open)render();
+      if(!Object.entries(R).some(([k,v])=>!remote[k]||v.u>remote[k].u)){done=true;break}
+      const w=await gh("/contents/"+FILE,{method:"PUT",body:JSON.stringify({message:"Update scores",content:toB64(JSON.stringify({records:R})),sha})});
+      if(w.ok)done=true;else if(w.status!==409&&w.status!==422)throw w.status;
+    }
+    if(!done)throw "busy";
+    setStatus("✅ Synced at "+new Date().toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"}));
+  }catch(err){
+    setStatus(err===401?"⚠️ Token refused or expired. Open Sync.":err===403?"⚠️ GitHub refused. Check the token permission (Contents: Read and write).":"⚠️ Not synced yet. Saved here; will retry when online.");
+  }finally{
+    syncing=false;if(again){again=false;scheduleSync()}
+  }
+}
+function scheduleSync(){if(!cfg)return;setStatus("💾 Saved, waiting to sync…");clearTimeout(timer);timer=setTimeout(sync,1500)}
+
+async function connect(d){
+  const c={owner:d.get("owner").trim(),repo:d.get("repo").trim(),token:d.get("token").trim()};
+  setStatus("Checking…");
+  try{
+    const res=await gh("",{},c);
+    if(!res.ok){setStatus();return toast(res.status===401?"The token is not valid.":"Repository not found. Check the names and that the token can access it.")}
+    if(!(await res.json()).private){setStatus();return toast("That repository is PUBLIC. Use a private one to protect your students' names.")}
+    cfg=c;save("classcup.cfg",cfg);await sync();render();toast("Connected ✅");
+  }catch{setStatus();toast("No internet connection.")}
+}
+
+/* ---------- start ---------- */
+$("#deco").innerHTML=[..."🎈⭐🫧📚✏️🏆🎲🫧🎈⭐🫧🎯"].filter(x=>x.trim()&&x!=="\ufe0f").map((x,i)=>`<span style="left:${(i*37)%96}%;font-size:${20+(i*7)%26}px;animation-duration:${18+(i*5)%17}s;animation-delay:-${(i*4)%19}s">${x}</span>`).join("");
+addEventListener("online",sync);
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)sync()});
+setInterval(()=>{if(!document.hidden)sync()},30000);
+addEventListener("storage",e=>{if(e.key==="classcup.data"){R=load("classcup.data",R);render()}});
+setStatus();render();sync();
+</script>
+</body>
+</html>
